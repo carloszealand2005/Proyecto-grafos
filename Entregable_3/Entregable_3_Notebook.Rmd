@@ -1,0 +1,265 @@
+---
+title: "Tercer Entregable: Conversión a RDF y Carga en GraphDB"
+subtitle: "Del Modelo Semántico al Grafo de Conocimiento Poblado"
+author: "Carlos Sánchez, Leonardo Mendieta"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    toc_float: true
+    theme: cosmo
+    highlight: tango
+    code_folding: show
+    df_print: paged
+---
+
+# 1. Introducción
+
+Este entregable materializa el modelo semántico diseñado en el Entregable 2: se convierte el dataset integrado (`dataset_integrado_londres.csv`, 124.539 accidentes de tránsito en Londres 2021–2025 enriquecidos con observaciones meteorológicas por franja horaria) a formato **RDF (Turtle)** y se carga en **GraphDB**, dando lugar al grafo de conocimiento del proyecto.
+
+### Insumos del entregable
+
+| Archivo | Rol |
+|:---|:---|
+| `Files/dataset_integrado_londres.csv` | Datos preprocesados (salida del pipeline del Entregable 2) |
+| `Entregable_3/ontologia.ttl` | TBox: clases y propiedades del modelo |
+| `Entregable_3/csv_a_rdf.py` | Script de conversión CSV → RDF (RDFLib + pandas) |
+| `Entregable_3/datos.ttl` | ABox generado: instancias y relaciones |
+
+El principio rector del diseño es que **una fila del CSV no equivale a un nodo del grafo**: cada accidente se distribuye entre cinco recursos relacionados, y las observaciones meteorológicas se **comparten** entre todos los accidentes ocurridos en la misma franja horaria, evitando duplicar información.
+
+# 2. De las Clases del Modelo a la Ontología (TBox)
+
+La sección 5 del Entregable 2 definió cinco clases de dominio, cada una subclase de un vocabulario estándar W3C/Schema.org. En `ontologia.ttl` se formalizan junto con las propiedades `ex:` del proyecto, con sus dominios y rangos:
+
+```{.turtle}
+ex:AccidenteTransito rdf:type rdfs:Class ;
+    rdfs:subClassOf schema:Event .
+
+ex:UbicacionGeo rdf:type rdfs:Class ;
+    rdfs:subClassOf schema:Place .
+
+ex:FranjaHoraria rdf:type rdfs:Class ;
+    rdfs:subClassOf time:Interval .
+
+ex:EntornoVial rdf:type rdfs:Class ;
+    rdfs:subClassOf schema:Intangible .
+
+ex:ObservacionMeteorologica rdf:type rdfs:Class ;
+    rdfs:subClassOf sosa:Observation .
+```
+
+Las propiedades de objeto y de datos se declaran con `rdfs:domain` y `rdfs:range`, por ejemplo:
+
+```{.turtle}
+ex:entornoRegistrado rdf:type rdf:Property ;
+    rdfs:domain ex:AccidenteTransito ;
+    rdfs:range  ex:EntornoVial .
+
+ex:temperaturaMedia rdf:type rdf:Property ;
+    rdfs:domain ex:ObservacionMeteorologica ;
+    rdfs:range  xsd:decimal .
+```
+
+El archivo completo (`ontologia.ttl`, 72 triples) incluye además `rdfs:label` y `rdfs:comment` en español para cada clase y propiedad.
+
+# 3. Script de Conversión CSV → RDF
+
+La conversión se implementa en Python con **RDFLib** y **pandas** (`Entregable_3/csv_a_rdf.py`). El script recorre cada fila del CSV y materializa los cinco recursos del modelo:
+
+```{.python}
+# Nodos generados por cada accidente (collision_index = 2024481507940)
+ex:Accidente_2024481507940   a ex:AccidenteTransito, schema:Event ;
+    schema:identifier "2024481507940" ;
+    schema:startDate "2024-04-17"^^xsd:date ;
+    ex:horaOcurrencia "12:45"^^xsd:time ;
+    ex:nivelSeveridad "Leve" ;
+    ex:cantidadVehiculos 2 ;
+    ex:cantidadVictimas 1 ;
+    schema:location ex:Ubicacion_2024481507940 ;
+    time:inside ex:Franja_LON_20240417_TAR ;
+    ex:entornoRegistrado ex:Entorno_2024481507940 ;
+    sosa:associatedWith ex:Clima_LON_20240417_TAR .
+```
+
+### Estrategia de identificación de recursos
+
+| Recurso | Identificador | Cardinalidad |
+|:---|:---|:---|
+| `AccidenteTransito` | `collision_index` | 1 por accidente |
+| `UbicacionGeo` | `collision_index` | 1 por accidente |
+| `EntornoVial` | `collision_index` | 1 por accidente |
+| `FranjaHoraria` | `clima_franja_id` sin prefijo `CLIMA_` | **compartida** |
+| `ObservacionMeteorologica` | `clima_franja_id` | **compartida** |
+
+La deduplicación se logra de dos formas: el script mantiene conjuntos de franjas y climas ya emitidos, y el grafo RDFLib descarta triples idénticas de forma nativa. El resultado es que los 124.539 accidentes se conectan a solo **7.243** observaciones meteorológicas y franjas horarias compartidas.
+
+### Código del script
+
+El código completo de `csv_a_rdf.py` se encuentra en `Entregable_3/csv_a_rdf.py`. Puntos relevantes de su implementación:
+
+* Uso de `rdflib.Graph` con binding explícito de prefijos (`replace=True` para sobrescribir los alias por defecto de RDFLib 7, que colisionan con `schema:` y `geo:`).
+* Tipado estricto de literales: `xsd:date`, `xsd:time`, `xsd:integer`, `xsd:decimal` y `xsd:boolean`.
+* Conversión de `es_franja_lluviosa` (`TRUE`/`FALSE`) a booleano RDF.
+* Los decimales se serializan sin `^^xsd:decimal` explícito porque en la gramática Turtle un literal como `19.9` ya denota `xsd:decimal`.
+
+# 4. Resultados de la Conversión y Auditoría
+
+El script procesó las **124.539 filas** del CSV y generó **2.826.774 triples** en formato Turtle (`Entregable_3/datos.ttl`, ~104 MB).
+
+## 4.1 Totales de nodos por clase
+
+| Clase | Nodos generados | Origen del conteo |
+|:---|---:|:---|
+| `ex:AccidenteTransito` | 124.539 | 1 por `collision_index` |
+| `ex:UbicacionGeo` | 124.539 | 1 por accidente |
+| `ex:EntornoVial` | 124.539 | 1 por accidente |
+| `ex:FranjaHoraria` | 7.243 | combinaciones únicas fecha+franja+ciudad |
+| `ex:ObservacionMeteorologica` | 7.243 | `clima_franja_id` únicos |
+
+## 4.2 Auditoría de relaciones
+
+| Propiedad | Triples | Interpretación |
+|:---|---:|:---|
+| `schema:location` | 124.539 | todo accidente tiene ubicación |
+| `time:inside` | 131.782 | 124.539 (accidente→franja) + 7.243 (clima→franja) |
+| `ex:entornoRegistrado` | 124.539 | todo accidente tiene entorno vial |
+| `sosa:associatedWith` | 124.539 | todo accidente vinculado a su clima |
+| `sosa:phenomenonTime` | 7.243 | cada observación referencia su franja |
+
+Ningún accidente quedó huérfano: las cinco relaciones de cada fila del CSV están pobladas al 100%.
+
+## 4.3 Muestra del Turtle generado
+
+```{.turtle}
+ex:Accidente_2021010287148 a ex:AccidenteTransito,
+        schema:Event ;
+    ex:cantidadVehiculos 3 ;
+    ex:cantidadVictimas 1 ;
+    ex:entornoRegistrado ex:Entorno_2021010287148 ;
+    ex:horaOcurrencia "02:05:00"^^xsd:time ;
+    ex:nivelSeveridad "Leve" ;
+    schema:identifier "2021010287148" ;
+    schema:location ex:Ubicacion_2021010287148 ;
+    schema:startDate "2021-01-02"^^xsd:date ;
+    time:inside ex:Franja_LON_20210102_MAD ;
+    sosa:associatedWith ex:Clima_LON_20210102_MAD .
+
+ex:Ubicacion_2021010287148 a ex:UbicacionGeo,
+        schema:GeoCoordinates,
+        schema:Place ;
+    schema:addressLocality "Londres" ;
+    geo:lat 51.5... ;
+    geo:long -0.1... .
+
+ex:Franja_LON_20210102_MAD a ex:FranjaHoraria ;
+    schema:name "Madrugada" .
+
+ex:Clima_LON_20210102_MAD a ex:ObservacionMeteorologica,
+        sosa:Observation ;
+    ex:esFranjaLluviosa false ;
+    ex:precipitacionTotal 0.0 ;
+    ex:temperaturaMedia ... ;
+    ex:velocidadVientoMax ... ;
+    schema:identifier "CLIMA_LON_20210102_MAD" ;
+    time:inside ex:Franja_LON_20210102_MAD ;
+    sosa:phenomenonTime ex:Franja_LON_20210102_MAD ;
+    sosa:resultTime "2021-01-02"^^xsd:date .
+```
+
+# 5. Carga en GraphDB
+
+Los archivos Turtle se importan directamente en GraphDB sin necesidad de transformaciones adicionales:
+
+1. **Repositorio:** `accidentes-londres` (ruleset **RDFS**, para que `rdfs:subClassOf`, `rdfs:domain` y `rdfs:range` participen en la inferencia).
+2. **Importación:** primero `ontologia.ttl` (TBox) y luego `datos.ttl` (ABox, ~104 MB). Ambas cargas se realizan desde la pestaña *Import* del Workbench.
+3. GraphDB almacena los triples explícitos del archivo y, además, **triples inferidos** por el ruleset RDFS (por ejemplo, que cada `ex:AccidenteTransito` también es un `schema:Event`).
+
+# 6. Consultas SPARQL sobre el Grafo
+
+## 6.1 Totales de nodos por clase
+
+```sparql
+PREFIX ex: <http://datos.utpl.edu.ec/ontologia/accidentes#>
+
+SELECT ?clase (COUNT(DISTINCT ?nodo) AS ?total)
+WHERE {
+    VALUES ?clase {
+        ex:AccidenteTransito
+        ex:UbicacionGeo
+        ex:FranjaHoraria
+        ex:EntornoVial
+        ex:ObservacionMeteorologica
+    }
+    OPTIONAL { ?nodo a ?clase . }
+}
+GROUP BY ?clase
+ORDER BY DESC(?total)
+```
+
+## 6.2 Accidentes ocurridos en franjas lluviosas
+
+Esta consulta demuestra la utilidad del grafo: parte de un accidente de tránsito y alcanza la observación meteorológica proveniente de una fuente heterogénea (Open-Meteo/ERA5) a través de relaciones semánticas.
+
+```sparql
+PREFIX ex:    <http://datos.utpl.edu.ec/ontologia/accidentes#>
+PREFIX schema: <http://schema.org/>
+PREFIX sosa:  <http://www.w3.org/ns/sosa/>
+
+SELECT ?accidente ?fecha ?temperatura ?precipitacion
+WHERE {
+    ?accidente a ex:AccidenteTransito ;
+        schema:startDate ?fecha ;
+        sosa:associatedWith ?obs .
+
+    ?obs a ex:ObservacionMeteorologica ;
+        ex:esFranjaLluviosa true ;
+        ex:temperaturaMedia ?temperatura ;
+        ex:precipitacionTotal ?precipitacion .
+}
+LIMIT 20
+```
+
+## 6.3 Distribución de accidentes por franja horaria
+
+```sparql
+PREFIX ex:   <http://datos.utpl.edu.ec/ontologia/accidentes#>
+PREFIX time: <http://www.w3.org/2006/time#>
+PREFIX schema: <http://schema.org/>
+
+SELECT ?franja (COUNT(?accidente) AS ?total)
+WHERE {
+    ?accidente a ex:AccidenteTransito ;
+        time:inside ?franja .
+    ?franja schema:name ?nombre .
+}
+GROUP BY ?franja ?nombre
+ORDER BY DESC(?total)
+```
+
+# 7. Visualización del Grafo de Conocimiento
+
+La herramienta **Visual Graph** del Workbench permite explorar el grafo navegando desde un recurso concreto. Como el grafo completo supera los 380.000 nodos, la visualización se realiza sobre subgrafos representativos:
+
+* **Accidente individual:** búsqueda del URI completo (por ejemplo `http://datos.utpl.edu.ec/ontologia/accidentes#Accidente_2024481507940`) y expansión de sus relaciones hacia ubicación, franja horaria, entorno vial y observación meteorológica.
+* **Franja horaria compartida:** búsqueda de un recurso `ex:Franja_LON_YYYYMMDD_XXX` para mostrar cómo múltiples accidentes convergen sobre la misma observación climática, evidenciando la deduplicación del modelo.
+
+<!-- Capturas a insertar: grafo de un accidente expandido y franja compartida -->
+
+![Subgrafo de un accidente de tránsito expandido](capturas/grafo_accidente.png)
+
+*Figura 1. Subgrafo de un accidente: ubicación geográfica, franja horaria, entorno vial y observación meteorológica.*
+
+![Franja horaria compartida por múltiples accidentes](capturas/grafo_franja_compartida.png)
+
+*Figura 2. Franja horaria compartida: los accidentes de un mismo intervalo convergen sobre la misma observación meteorológica.*
+
+# 8. Conclusiones del Entregable 3
+
+1. **Conversión fiel al modelo:** las cinco clases del modelo semántico quedaron materializadas como nodos RDF, con las relaciones definidas en la tabla de mapeo del Entregable 2.
+2. **Eficiencia del grafo:** la estrategia de recursos compartidos redujo las observaciones meteorológicas y franjas horarias de ~124.539 posibles duplicados a solo 7.243 nodos únicos, manteniendo la trazabilidad completa.
+3. **Interoperabilidad:** al reutilizar `schema:`, `geo:`, `time:` y `sosa:`, el grafo es consultable con vocabularios estándar y apto para inferencia RDFS en GraphDB.
+4. **Base para el análisis:** las consultas SPARQL habilitan preguntas que cruzan las dos fuentes heterogéneas (tránsito × clima), por ejemplo aislar accidentes ocurridos bajo lluvia.
+
+---
