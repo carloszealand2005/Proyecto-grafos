@@ -3489,23 +3489,26 @@ reanálisis</td>
 <div id="clases-ontológicas-principales" class="section level2">
 <h2>5.2 Clases Ontológicas Principales</h2>
 <ol style="list-style-type: decimal">
-<li><strong><code>ex:AccidenteTransito</code></strong> (subClase de
-<code>schema:Event</code>): Representa cada siniestro vial individual,
-identificado unívocamente por <code>collision_index</code>.</li>
-<li><strong><code>ex:UbicacionGeografica</code></strong> (subClase de
-<code>schema:Place</code> y <code>schema:GeoCoordinates</code>):
-Almacena las coordenadas <code>geo:lat</code> y <code>geo:long</code>
-del impacto.</li>
-<li><strong><code>ex:ObservacionMeteorologica</code></strong> (subClase
-de <code>sosa:Observation</code> y <code>schema:Observation</code>):
+<li><strong><code>ex:AccidenteTransito</code></strong>
+(<code>rdfs:subClassOf</code> <code>schema:Event</code>): Representa
+cada siniestro vial individual, identificado unívocamente por
+<code>collision_index</code>.</li>
+<li><strong><code>ex:UbicacionGeo</code></strong>
+(<code>rdfs:subClassOf</code> <code>schema:Place</code>): Almacena las
+coordenadas <code>geo:lat</code> y <code>geo:long</code> del
+impacto.</li>
+<li><strong><code>ex:ObservacionMeteorologica</code></strong>
+(<code>rdfs:subClassOf</code> <code>sosa:Observation</code>):
 Representa el estado atmosférico registrado en una franja horaria de 6
 horas (<code>clima_franja_id</code>).</li>
-<li><strong><code>ex:FranjaHoraria</code></strong> (subClase de
-<code>time:TemporalEntity</code>): Entidad intermedia que representa las
-franjas Madrugada, Mañana, Tarde o Noche.</li>
-<li><strong><code>ex:EntornoVial</code></strong> (subClase de
-<code>schema:Intangible</code>): Modela las características de la vía
-(tipo de carretera, límite de velocidad y condiciones de luz).</li>
+<li><strong><code>ex:FranjaHoraria</code></strong>
+(<code>rdfs:subClassOf</code> <code>time:Interval</code>): Entidad
+intermedia que representa las franjas Madrugada, Mañana, Tarde o
+Noche.</li>
+<li><strong><code>ex:EntornoVial</code></strong>
+(<code>rdfs:subClassOf</code> <code>schema:Intangible</code>): Modela
+las características de la vía (tipo de carretera, límite de velocidad y
+condiciones de luz).</li>
 </ol>
 </div>
 <div id="tabla-exhaustiva-de-mapeo-semántico-csv-to-ontología" class="section level2">
@@ -3638,7 +3641,8 @@ franjas Madrugada, Mañana, Tarde o Noche.</li>
 <h2>5.4 Diagrama Conceptual del Grafo de Conocimiento</h2>
 <pre><code>                    ┌───────────────────────────────────┐
                     │       ex:AccidenteTransito        │
-                    │         (schema:Event)            │
+                    │          rdfs:subClassOf          │
+                    │           schema:Event            │
                     ├───────────────────────────────────┤
                     │ - schema:identifier (ID)          │
                     │ - schema:startDate (Fecha)        │
@@ -3651,8 +3655,9 @@ franjas Madrugada, Mañana, Tarde o Noche.</li>
          │ schema:location          │ time:inside              │ ex:entornoRegistrado
          ▼                          ▼                          ▼
 ┌──────────────────────┐  ┌────────────────────┐   ┌──────────────────────────┐
-│ ex:UbicacionGeo      │  │  ex:FranjaHoraria  │   │      ex:EntornoVial      │
-│ (schema:Place / Geo) │  │(time:TemporalEntity│   │   (schema:Intangible)    │
+│ ex:UbicacionGeo      │  │ ex:FranjaHoraria   │   │ ex:EntornoVial           │
+│ rdfs:subClassOf      │  │ rdfs:subClassOf    │   │ rdfs:subClassOf          │
+│ schema:Place         │  │ time:Interval      │   │ schema:Intangible        │
 ├──────────────────────┤  ├────────────────────┤   ├──────────────────────────┤
 │ - geo:lat            │  │ - schema:name      │   │ - ex:tipoCalzada         │
 │ - geo:long           │  │   (&quot;Tarde&quot;, &quot;Noche&quot;)│  │ - ex:limiteVelocidad     │
@@ -3662,7 +3667,8 @@ franjas Madrugada, Mañana, Tarde o Noche.</li>
                                     │
                     ┌───────────────┴───────────────────┐
                     │    ex:ObservacionMeteorologica    │
-                    │ (sosa:Observation / schema:Obs)  │
+                    │          rdfs:subClassOf          │
+                    │         sosa:Observation          │
                     ├───────────────────────────────────┤
                     │ - schema:identifier (clima_id)    │
                     │ - schema:startDate (Fecha)        │
@@ -3683,6 +3689,24 @@ correspondiente:</p>
 @prefix time:   &lt;http://www.w3.org/2006/time#&gt; .
 @prefix sosa:   &lt;http://www.w3.org/ns/sosa/&gt; .
 @prefix xsd:    &lt;http://www.w3.org/2001/XMLSchema#&gt; .
+@prefix rdf:    &lt;http://www.w3.org/1999/02/22-rdf-syntax-ns#&gt; .
+@prefix rdfs:   &lt;http://www.w3.org/2000/01/rdf-schema#&gt; .
+
+# 0. Definición de Clases (TBox)
+ex:AccidenteTransito rdf:type rdfs:Class ;
+    rdfs:subClassOf schema:Event .
+
+ex:UbicacionGeo rdf:type rdfs:Class ;
+    rdfs:subClassOf schema:Place .
+
+ex:FranjaHoraria rdf:type rdfs:Class ;
+    rdfs:subClassOf time:Interval .
+
+ex:EntornoVial rdf:type rdfs:Class ;
+    rdfs:subClassOf schema:Intangible .
+
+ex:ObservacionMeteorologica rdf:type rdfs:Class ;
+    rdfs:subClassOf sosa:Observation .
 
 # 1. Instancia del Accidente
 ex:Accidente_2024481507940 a ex:AccidenteTransito, schema:Event ;
@@ -3703,7 +3727,7 @@ ex:Ubicacion_2024481507940 a schema:Place, schema:GeoCoordinates ;
     schema:addressLocality &quot;Londres&quot; .
 
 # 3. Instancia de Franja Horaria
-ex:Franja_Tarde a time:TemporalEntity ;
+ex:Franja_Tarde a time:Interval ;
     schema:name &quot;Tarde (12:00 - 17:59)&quot; .
 
 # 4. Instancia de Observación Meteorológica (Open-Meteo)

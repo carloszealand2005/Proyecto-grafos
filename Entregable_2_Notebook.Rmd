@@ -425,11 +425,11 @@ Para la interoperabilidad semántica del proyecto, se ha diseñado un modelo ont
 
 ## 5.2 Clases Ontológicas Principales
 
-1. **`ex:AccidenteTransito`** (subClase de `schema:Event`): Representa cada siniestro vial individual, identificado unívocamente por `collision_index`.
-2. **`ex:UbicacionGeografica`** (subClase de `schema:Place` y `schema:GeoCoordinates`): Almacena las coordenadas `geo:lat` y `geo:long` del impacto.
-3. **`ex:ObservacionMeteorologica`** (subClase de `sosa:Observation` y `schema:Observation`): Representa el estado atmosférico registrado en una franja horaria de 6 horas (`clima_franja_id`).
-4. **`ex:FranjaHoraria`** (subClase de `time:TemporalEntity`): Entidad intermedia que representa las franjas Madrugada, Mañana, Tarde o Noche.
-5. **`ex:EntornoVial`** (subClase de `schema:Intangible`): Modela las características de la vía (tipo de carretera, límite de velocidad y condiciones de luz).
+1. **`ex:AccidenteTransito`** (`rdfs:subClassOf` `schema:Event`): Representa cada siniestro vial individual, identificado unívocamente por `collision_index`.
+2. **`ex:UbicacionGeo`** (`rdfs:subClassOf` `schema:Place`): Almacena las coordenadas `geo:lat` y `geo:long` del impacto.
+3. **`ex:ObservacionMeteorologica`** (`rdfs:subClassOf` `sosa:Observation`): Representa el estado atmosférico registrado en una franja horaria de 6 horas (`clima_franja_id`).
+4. **`ex:FranjaHoraria`** (`rdfs:subClassOf` `time:Interval`): Entidad intermedia que representa las franjas Madrugada, Mañana, Tarde o Noche.
+5. **`ex:EntornoVial`** (`rdfs:subClassOf` `schema:Intangible`): Modela las características de la vía (tipo de carretera, límite de velocidad y condiciones de luz).
 
 ## 5.3 Tabla Exhaustiva de Mapeo Semántico (CSV $\to$ Ontología)
 
@@ -458,7 +458,8 @@ Para la interoperabilidad semántica del proyecto, se ha diseñado un modelo ont
 ```
                     ┌───────────────────────────────────┐
                     │       ex:AccidenteTransito        │
-                    │         (schema:Event)            │
+                    │          rdfs:subClassOf          │
+                    │           schema:Event            │
                     ├───────────────────────────────────┤
                     │ - schema:identifier (ID)          │
                     │ - schema:startDate (Fecha)        │
@@ -471,8 +472,9 @@ Para la interoperabilidad semántica del proyecto, se ha diseñado un modelo ont
          │ schema:location          │ time:inside              │ ex:entornoRegistrado
          ▼                          ▼                          ▼
 ┌──────────────────────┐  ┌────────────────────┐   ┌──────────────────────────┐
-│ ex:UbicacionGeo      │  │  ex:FranjaHoraria  │   │      ex:EntornoVial      │
-│ (schema:Place / Geo) │  │(time:TemporalEntity│   │   (schema:Intangible)    │
+│ ex:UbicacionGeo      │  │ ex:FranjaHoraria   │   │ ex:EntornoVial           │
+│ rdfs:subClassOf      │  │ rdfs:subClassOf    │   │ rdfs:subClassOf          │
+│ schema:Place         │  │ time:Interval      │   │ schema:Intangible        │
 ├──────────────────────┤  ├────────────────────┤   ├──────────────────────────┤
 │ - geo:lat            │  │ - schema:name      │   │ - ex:tipoCalzada         │
 │ - geo:long           │  │   ("Tarde", "Noche")│  │ - ex:limiteVelocidad     │
@@ -482,7 +484,8 @@ Para la interoperabilidad semántica del proyecto, se ha diseñado un modelo ont
                                     │
                     ┌───────────────┴───────────────────┐
                     │    ex:ObservacionMeteorologica    │
-                    │ (sosa:Observation / schema:Obs)  │
+                    │          rdfs:subClassOf          │
+                    │         sosa:Observation          │
                     ├───────────────────────────────────┤
                     │ - schema:identifier (clima_id)    │
                     │ - schema:startDate (Fecha)        │
@@ -504,6 +507,24 @@ A continuación se ilustra cómo se serializa una colisión real ocurrida en Lon
 @prefix time:   <http://www.w3.org/2006/time#> .
 @prefix sosa:   <http://www.w3.org/ns/sosa/> .
 @prefix xsd:    <http://www.w3.org/2001/XMLSchema#> .
+@prefix rdf:    <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:   <http://www.w3.org/2000/01/rdf-schema#> .
+
+# 0. Definición de Clases (TBox)
+ex:AccidenteTransito rdf:type rdfs:Class ;
+    rdfs:subClassOf schema:Event .
+
+ex:UbicacionGeo rdf:type rdfs:Class ;
+    rdfs:subClassOf schema:Place .
+
+ex:FranjaHoraria rdf:type rdfs:Class ;
+    rdfs:subClassOf time:Interval .
+
+ex:EntornoVial rdf:type rdfs:Class ;
+    rdfs:subClassOf schema:Intangible .
+
+ex:ObservacionMeteorologica rdf:type rdfs:Class ;
+    rdfs:subClassOf sosa:Observation .
 
 # 1. Instancia del Accidente
 ex:Accidente_2024481507940 a ex:AccidenteTransito, schema:Event ;
@@ -524,7 +545,7 @@ ex:Ubicacion_2024481507940 a schema:Place, schema:GeoCoordinates ;
     schema:addressLocality "Londres" .
 
 # 3. Instancia de Franja Horaria
-ex:Franja_Tarde a time:TemporalEntity ;
+ex:Franja_Tarde a time:Interval ;
     schema:name "Tarde (12:00 - 17:59)" .
 
 # 4. Instancia de Observación Meteorológica (Open-Meteo)
